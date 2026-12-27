@@ -30,9 +30,15 @@ func setupProcessGroup(cmd *exec.Cmd) {
 }
 
 // killProcessGroup attempts to kill the process group gracefully, then forcefully
-func killProcessGroup(cmd *exec.Cmd, timeout time.Duration) error {
+func killProcessGroup(cmd *exec.Cmd, done <-chan struct{}, timeout time.Duration) error {
 	if cmd == nil || cmd.Process == nil {
 		return nil
+	}
+	if done == nil {
+		// No monitor owns Wait for this command; keep a single waiter here.
+		c := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(c) }()
+		done = c
 	}
 
 	pid := cmd.Process.Pid
@@ -59,9 +65,6 @@ func killProcessGroup(cmd *exec.Cmd, timeout time.Duration) error {
 	}
 
 	// Wait for the process to exit gracefully
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-
 	select {
 	case <-done:
 		log.Debug("Service stopped gracefully")
@@ -80,7 +83,10 @@ func killProcessGroup(cmd *exec.Cmd, timeout time.Duration) error {
 			log.Debug("Final fallback: killing main process", "pid", pid)
 			_ = cmd.Process.Kill()
 		}
-		_ = cmd.Wait()
+		select {
+		case <-done:
+		case <-time.After(timeout):
+		}
 		return fmt.Errorf("service was force killed after timeout")
 	}
 }

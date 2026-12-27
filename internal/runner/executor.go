@@ -70,9 +70,10 @@ type Executor struct {
 	serviceCmd              *exec.Cmd
 	server                  *Server
 	serviceLogFile          *os.File
-	serviceLogPath          string      // persists across StopService so GetStartupLogs can read it back
-	startupLogBuffer        *syncBuffer // in-memory buffer when --enable-service-logs is off
-	processExitCh           chan error  // signals early process exit
+	serviceLogPath          string        // persists across StopService so GetStartupLogs can read it back
+	startupLogBuffer        *syncBuffer   // in-memory buffer when --enable-service-logs is off
+	processExitCh           chan error    // signals early process exit
+	serviceDone             chan struct{} // closed once the service process has been waited for
 	enableServiceLogs       bool
 	servicePort             int
 	resultsDir              string

@@ -223,9 +223,13 @@ func (e *Executor) StartService() error {
 	// this goroutine still sends to the original one (not the new one).
 	e.processExitCh = make(chan error, 1)
 	exitCh := e.processExitCh
+	done := make(chan struct{})
+	e.serviceDone = done
 	cmd := e.serviceCmd
 	go func() {
+		// This goroutine is the only caller of cmd.Wait(); StopService waits on done.
 		exitCh <- cmd.Wait()
+		close(done)
 	}()
 
 	if err := e.waitForReadiness(cfg); err != nil {
@@ -272,7 +276,7 @@ func (e *Executor) StopService() error {
 	// Default: kill process group
 	if e.serviceCmd != nil && e.serviceCmd.Process != nil {
 		// Use platform-specific process group killing with 3 second timeout
-		if err := killProcessGroup(e.serviceCmd, 3*time.Second); err != nil {
+		if err := killProcessGroup(e.serviceCmd, e.serviceDone, 3*time.Second); err != nil {
 			log.Debug("Process group kill completed with error", "error", err)
 		}
 		e.serviceCmd = nil
